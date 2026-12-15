@@ -688,6 +688,44 @@ class TestAnthropicAssistantCompression:
         assert result[0]["content"][0]["text"] == "should not change"
 
 
+class TestAnthropicAggressivenessNotMutated:
+    def _call(self, aggr: dict[str, float], *, compress_assistant: bool) -> dict[str, float]:
+        from thetokencompany.anthropic import with_compression
+
+        mock_client = MagicMock()
+        mock_client.messages.create = MagicMock(return_value="response")
+
+        with patch("thetokencompany.anthropic.TheTokenCompany") as MockTTC:
+            mock_ttc = MockTTC.return_value
+            mock_ttc.compress_chat.side_effect = _chat_echo
+
+            wrapped = with_compression(
+                mock_client,
+                compression_api_key="ttc-test",
+                aggressiveness=aggr,
+                compress_assistant=compress_assistant,
+            )
+            wrapped.messages.create(
+                model="claude-sonnet-4-6",
+                max_tokens=1024,
+                messages=[{"role": "user", "content": "hi"}],
+            )
+        sent: dict[str, float] = mock_ttc.compress_chat.call_args.kwargs["aggressiveness"]
+        return sent
+
+    def test_caller_dict_unchanged_with_compress_assistant(self) -> None:
+        aggr = {"user": 0.4, "system": 0.1}
+        sent = self._call(aggr, compress_assistant=True)
+        assert aggr == {"user": 0.4, "system": 0.1}
+        assert sent["assistant"] == 0.4
+
+    def test_reused_dict_does_not_leak_assistant_to_next_client(self) -> None:
+        aggr = {"user": 0.4, "system": 0.1}
+        self._call(aggr, compress_assistant=True)
+        sent = self._call(aggr, compress_assistant=False)
+        assert "assistant" not in sent
+
+
 class TestAnthropicWrapperOptions:
     def test_compress_assistant_sets_aggressiveness(self) -> None:
         from thetokencompany.anthropic import with_compression

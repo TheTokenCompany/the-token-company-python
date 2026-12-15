@@ -343,7 +343,7 @@ def with_compression(
     """
     role_aggr = _resolve_aggressiveness(aggressiveness)
     if compress_assistant and "assistant" not in role_aggr:
-        role_aggr["assistant"] = role_aggr.get("user", DEFAULT_AGGRESSIVENESS)
+        role_aggr = {**role_aggr, "assistant": role_aggr.get("user", DEFAULT_AGGRESSIVENESS)}
     system_aggr = role_aggr.get("system")
     stats = CompressionStats()
     original_create = client.messages.create
